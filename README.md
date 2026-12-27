@@ -23,4 +23,9 @@ CROSS_DIR=<存 David API JSON 的資料夾> npm test   # 技術指標交叉比�
 ## 眉角
 - FinMind 月營收的 `date` 是公告月，實際月份用 `revenue_year/revenue_month`。
 - FinMind 還原股價（TaiwanStockPriceAdj）免費層拿不到 → 用 `TaiwanStockDividendResult` 的前收/參考價自己向前還原（未處理減資/分割）。
-- SAR 反轉判斷用「收盤價」穿越 SAR 超過容錯 %（與 David 站對過，242 天中 234 天趨勢一致）。
+- SAR 採 David 站算法（由其 API 輸出逐根反推，`test/sar.test.ts` 用 5 組 fixtures 驗證每根多空完全一致）：
+  起始方向看第一根收紅/收黑；收盤穿越 SAR 超過容錯 % 才反轉且下一根生效；盤中穿越但收盤未確認→EP、AF 重置；AF 加速晚一根生效。
+
+## 部署
+- 線上：https://yehs-investment.vercel.app（Vercel 專案 yehs-investment，已接 GitHub）
+- **push 到 main 會自動部署 production**；Vercel 端需設 `FINMIND_TOKEN`。
