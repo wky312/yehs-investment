@@ -3,28 +3,40 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Crect width=%2232%22 height=%2232%22 rx=%226%22 fill=%22%230e5b55%22/%3E%3Cpath d=%22M6 23l6-7 5 4 9-11%22 stroke=%22white%22 stroke-width=%223%22 fill=%22none%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22/%3E%3C/svg%3E" />
+  <script>
+    // 樣式載入前先決定主題，避免閃白（預設深色，不跟隨系統）
+    (function () {
+      var t = 'dark';
+      try { if (localStorage.getItem('theme') === 'light') t = 'light'; } catch (e) {}
+      document.documentElement.setAttribute('data-theme', t);
+    })();
+  </script>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 28 28%22%3E%3Crect width=%2228%22 height=%2228%22 rx=%226%22 fill=%22%238CA6FF%22/%3E%3Cpath d=%22M7 20V14M12 20V9M17 20v-8M22 20V6%22 stroke=%22%230C0F15%22 stroke-width=%222.4%22 stroke-linecap=%22round%22/%3E%3C/svg%3E" />
   <title>個股體檢｜月營收與技術指標</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&family=Noto+Serif+TC:wght@600;900&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet" />
 </head>
 <body>
   <header class="bar">
     <div class="bar-in">
-      <a class="brand" href="./">個股體檢</a>
-      <form id="q" class="q" autocomplete="off">
-        <div class="field grow">
-          <label for="sid">股票代號或名稱</label>
-          <input id="sid" name="sid" placeholder="例：2330、台積電" required />
+      <a class="brand" href="./">
+        <svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true"><rect width="28" height="28" rx="6" class="logo-bg"></rect><path d="M7 20V14M12 20V9M17 20v-8M22 20V6" fill="none" stroke-width="2.4" stroke-linecap="round" class="logo-fg"></path></svg>
+        個股體檢
+      </a>
+      <form id="q" class="srch" autocomplete="off">
+        <div class="fld grow">
+          <label for="sid">股票</label>
+          <input id="sid" name="sid" placeholder="代號或名稱，例：2330、台積電" required />
           <ul id="sugg" class="sugg" role="listbox" hidden></ul>
         </div>
-        <div class="field">
+        <div class="fld">
           <label for="from">營收起始月</label>
           <input id="from" name="from" type="month" value="2015-01" min="2000-01" />
         </div>
-        <button type="submit" id="go">查詢</button>
+        <button type="submit" id="go" class="btn-primary">查詢</button>
       </form>
+      <button type="button" id="theme" class="theme-btn" aria-label="切換亮色或深色"></button>
     </div>
   </header>
 
@@ -32,7 +44,12 @@
     <section id="empty" class="empty">
       <h1>查一檔股票，看營收體質與股價位置</h1>
       <p>輸入上市、上櫃或興櫃的股票代號，會自動抓取月營收（預設從 2015 年 1 月起，新股從最早公告的月份開始）與日成交價，算出營收趨勢、季節性、累計成長、年複合成長率，以及 Coppock、SAR、乖離率、回歸通道四個技術指標。</p>
-      <p class="try">試試：<a href="?id=2330">2330 台積電</a>、<a href="?id=2454">2454 聯發科</a>、<a href="?id=6488">6488 環球晶</a></p>
+      <h2>試試這幾檔</h2>
+      <div class="try">
+        <a href="?id=2330"><b>2330</b>台積電</a>
+        <a href="?id=2454"><b>2454</b>聯發科</a>
+        <a href="?id=6488"><b>6488</b>環球晶</a>
+      </div>
     </section>
     <div id="status" class="status" hidden></div>
     <div id="result" hidden></div>

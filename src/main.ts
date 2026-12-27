@@ -2,7 +2,7 @@ import './style.css';
 import { analyzeRevenue, revenueChannel, type ChannelMode, type MonthRev, type RevenueAnalysis } from './calc/revenue';
 import { adjustBars, resample, coppock, parabolicSar, biasRegression, regressionChannel, type Bar } from './calc/technicals';
 import { revenueItems, techItems, verdict, type Item } from './calc/summary';
-import { revCharts, trendChart, coppockChart, sarChart, biasChart, channelChart } from './charts';
+import { revCharts, trendChart, coppockChart, sarChart, biasChart, channelChart, type SarView } from './charts';
 
 // ---------- 資料 ----------
 interface Stock { id: string; name: string; market: string; industry: string }
@@ -48,6 +48,29 @@ function setStatus(msg: string, err = false) {
   s.textContent = msg;
   s.classList.toggle('err', err);
 }
+
+// ---------- 主題 ----------
+const themeBtn = $<HTMLButtonElement>('#theme');
+const SUN = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"></circle><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6l1.5 1.5M16.9 16.9l1.5 1.5M5.6 18.4l1.5-1.5M16.9 7.1l1.5-1.5"></path></svg>';
+const MOON = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"></path></svg>';
+const curTheme = () => (document.documentElement.getAttribute('data-theme') === 'light' ? 'light' : 'dark');
+function paintThemeBtn() {
+  const dark = curTheme() === 'dark';
+  // 按鈕顯示「將切換到的模式」
+  themeBtn.innerHTML = dark ? `${SUN}亮色` : `${MOON}深色`;
+  themeBtn.setAttribute('aria-label', dark ? '切換到亮色模式' : '切換到深色模式');
+}
+paintThemeBtn();
+themeBtn.addEventListener('click', () => {
+  const next = curTheme() === 'dark' ? 'light' : 'dark';
+  document.documentElement.setAttribute('data-theme', next);
+  try { localStorage.setItem('theme', next); } catch { /* ignore */ }
+  paintThemeBtn();
+  if (!ctx) return;
+  // 只重畫看得到的分頁；隱藏的那頁切過去時再畫（隱藏時量不到寬度）
+  if ($('#tab-tech').hidden) { drawRev(ctx); techDrawn = false; }
+  else { drawTech(true); revDirty = true; }
+});
 
 // ---------- 自動完成 ----------
 const input = $<HTMLInputElement>('#sid');
@@ -155,7 +178,7 @@ async function run(st: Stock, from: string) {
 
 // ---------- 技術指標參數 ----------
 const T = {
-  sarPeriod: 'D' as 'D' | 'W' | 'M', afStart: 0.02, afMax: 0.2, tol: 1,
+  sarPeriod: 'D' as 'D' | 'W' | 'M', sarView: '3m' as SarView, afStart: 0.02, afMax: 0.2, tol: 1,
   biasMa: 260, biasStart: '',
   chStart: '2022-10-03', chMode: 'diff' as 'diff' | 'log',
 };
@@ -172,16 +195,29 @@ function computeTech(c: Ctx) {
 }
 
 // ---------- 版面 ----------
+const WORD = { good: '佳', mid: '中性', bad: '留意' } as const;
 function reportRows(items: Item[]) {
-  const sym = { good: '✓', mid: '–', bad: '!' };
-  const word = { good: '佳', mid: '中性', bad: '留意' };
   return items.map((x) => `
-    <div class="tile ${x.level}" title="${esc(x.name)}：${esc(x.value)}。${esc(x.note)}">
-      <div class="t-top"><span class="mark ${x.level}" aria-label="${word[x.level]}">${sym[x.level]}</span><span class="nm">${esc(x.name)}</span></div>
+    <div class="tile">
+      <div class="t-top"><span class="nm">${esc(x.name)}</span><span class="tag ${x.level}">${WORD[x.level]}</span></div>
       <div class="val">${esc(x.value)}</div>
       <div class="note">${esc(x.note)}</div>
     </div>`).join('');
 }
+function subtotalTile(items: Item[]) {
+  const n = (l: Item['level']) => items.filter((x) => x.level === l).length;
+  const [g, m, b] = [n('good'), n('mid'), n('bad')];
+  const parts = [m ? `${m} 項中性` : '', b ? `${b} 項需要留意` : ''].filter(Boolean);
+  const note = b ? parts.join('，') : `${parts.length ? parts[0] + '，' : ''}沒有需要留意的項目`;
+  return `<div class="tile sum-tile">
+      <div class="t-top"><span class="nm">營收小計</span><span class="tag sum">小計</span></div>
+      <div class="val">${items.length} 項中 ${g} 項佳</div>
+      <div class="note">${note}</div>
+    </div>`;
+}
+const revTiles = (items: Item[]) => reportRows(items) + subtotalTile(items);
+
+const CHEV = '<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3l5 5-5 5"></path></svg>';
 
 function render(c: Ctx) {
   const { st, a, unit } = c;
@@ -203,68 +239,72 @@ function render(c: Ctx) {
   const el = $('#result');
   el.innerHTML = `
     <section class="head">
-      <div class="who">
+      <div>
+        <div class="kick"><span>${esc(MARKET[st.market] ?? st.market)}</span><span aria-hidden="true">／</span><span>${esc(st.industry)}</span></div>
         <h1>${esc(st.name)}<small>${st.id}</small></h1>
-        <div class="tags"><span>${esc(MARKET[st.market] ?? st.market)}</span><span>${esc(st.industry)}</span>${lastClose ? `<span>收盤 ${lastClose.close.toFixed(2)}（${lastClose.date}）</span>` : ''}</div>
       </div>
+      ${lastClose ? `<div><div class="kick">收盤（${lastClose.date}）</div><div class="px">${lastClose.close.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</div></div>` : ''}
       <div class="verdict-box">
         <p class="verdict">${esc(v)}</p>
-        <div class="verdict-sub">營收資料 ${first.ym.replace('-', '/')}–${L.ym.replace('-', '/')}，共 ${a.rows.length} 個月${first.ym > c.from ? '（此股最早公告月起）' : ''}。僅供研究參考，非投資建議。</div>
+        <p class="verdict-sub">營收資料 ${first.ym.replace('-', '/')}–${L.ym.replace('-', '/')}，共 ${a.rows.length} 個月${first.ym > c.from ? '（此股最早公告月起）' : ''}。僅供研究參考，非投資建議。</p>
       </div>
     </section>
     <section class="report" aria-label="指標摘要">
-      <div class="grp rev"><h2>營收狀況</h2><div class="tiles">${reportRows(ri)}</div></div>
-      <div class="grp tech"><h2>技術面 <span class="hint">日線 SAR、年線乖離、2022/10/03 起通道</span></h2><div class="tiles">${reportRows(ti) || '<p class="desc">股價資料不足，無法計算。</p>'}</div></div>
+      <div class="grp rev"><div class="grp-h"><h2>營收狀況</h2><span>截至 ${L.ym.replace('-', '/')}</span></div><div class="tiles">${revTiles(ri)}</div></div>
+      <div class="grp tech"><div class="grp-h"><h2>技術面</h2><span>日線 SAR、年線乖離、2022/10/03 起通道</span></div>${ti.length ? `<div class="tiles">${reportRows(ti)}</div>` : '<p class="tab-note">股價資料不足，無法計算。</p>'}</div>
     </section>
     <nav class="tabs" role="tablist">
-      <button role="tab" aria-selected="true" data-tab="rev">月營收分析</button>
-      <button role="tab" aria-selected="false" data-tab="tech">技術指標</button>
+      <button type="button" role="tab" aria-selected="true" data-tab="rev">月營收分析</button>
+      <button type="button" role="tab" aria-selected="false" data-tab="tech">技術指標</button>
     </nav>
     <section id="tab-rev">
       <div class="grid2">
-        <div class="panel"><h3>營收均線：3 個月 vs 12 個月</h3><p class="desc">3 個月均在 12 個月均之上，代表近期營收動能高於過去一年平均。</p><div class="chart" id="c-ma"></div></div>
+        <div class="panel"><h3>營收均線：3 個月 vs 12 個月</h3><p class="desc">3 個月均在 12 個月均之上，代表近期營收動能高於過去一年平均。單位：${unit}。</p><div class="chart" id="c-ma"></div></div>
         <div class="panel"><h3>月營收與長期趨勢通道</h3>
-          <div class="ctrls"><span class="seg" id="rev-mode"><button data-v="linear">線性回歸</button><button data-v="log">對數回歸</button></span></div>
+          <div class="ctrls"><span class="seg" id="rev-mode"><button type="button" data-v="linear">線性回歸</button><button type="button" data-v="log">對數回歸</button></span></div>
           <p class="desc" id="trend-desc"></p><div class="chart" id="c-trend"></div><div class="stats" id="s-trend"></div></div>
-        <div class="panel"><h3>季節性：近 ${a.years.length} 年各月營收</h3><p class="desc">同一個月份跨年比較，看淡旺季與今年是否超越往年。</p><div class="chart" id="c-season"></div></div>
+        <div class="panel"><h3>季節性：近 ${a.years.length} 年各月營收</h3><p class="desc">同一個月份跨年比較，看淡旺季與今年是否超越往年。單位：${unit}。</p><div class="chart" id="c-season"></div></div>
         <div class="panel"><h3>營收同期累增：今年 vs 去年</h3><p class="desc">每個月份的「年初至今累計營收」相對前一年同期的成長率。</p><div class="chart" id="c-cum"></div></div>
-        <div class="panel wide"><h3>營收總表</h3><p class="desc">單位：${unit}。累增＝年初至該月累計營收的年增率；年成長＝全年合計相對前一年。</p>
-          ${cagrBlock(a)}
-          <div class="tbl-wrap">${matrixTable(a)}</div>
+      </div>
+      <div class="panel stack"><h3>營收總表</h3><p class="desc">單位：${unit}。累增＝年初至該月累計營收的年增率；年成長＝全年合計相對前一年。</p>
+        ${cagrBlock(a)}
+        <div class="tbl-wrap">${matrixTable(a)}</div>
+      </div>
+      <div class="panel stack detail">
+        <div class="detail-h">
+          <button type="button" class="detail-toggle" id="detail-toggle" aria-expanded="false" aria-controls="detail-tbl">${CHEV}逐月明細（${a.rows.length} 筆）</button>
+          <button type="button" class="btn-ghost" id="csv">下載 CSV</button>
         </div>
-        <div class="panel wide">
-          <details><summary>逐月明細（${a.rows.length} 筆）<button class="btn-link" id="csv" type="button">下載 CSV</button></summary>
-            <div class="detail-tbl">${detailTable(a)}</div>
-          </details>
-        </div>
+        <div class="detail-tbl" id="detail-tbl" hidden></div>
       </div>
     </section>
     <section id="tab-tech" hidden>
-      <p class="desc">股價為 FinMind 日成交資料，依除權息參考價向前還原；最新資料日 ${c.end}。</p>
-      <div class="grid2">
-        <div class="panel wide"><h3>Coppock 估波指標（月線，近 20 年）</h3><p class="desc">WMA(10) of (ROC14 + ROC11)。由負轉正、且從低點翻揚，常被視為長線買點。</p>
+      <p class="tab-note">股價為 FinMind 日成交資料，依除權息參考價向前還原；最新資料日 ${c.end}。</p>
+      <div class="grid1">
+        <div class="panel"><h3>Coppock 估波指標（月線，近 20 年）</h3><p class="desc">WMA(10) of (ROC14 + ROC11)。由負轉正、且從低點翻揚，常被視為長線買點。</p>
           <div class="chart tall" id="c-cop"></div><div class="stats" id="s-cop"></div></div>
-        <div class="panel wide"><h3>SAR 趨勢追蹤（K 線）</h3>
+        <div class="panel"><h3>SAR 趨勢追蹤（K 線）</h3>
           <div class="ctrls">
-            <span class="seg" id="sar-period"><button data-v="D">日線</button><button data-v="W">週線</button><button data-v="M">月線</button></span>
+            <span class="seg" id="sar-period"><button type="button" data-v="D">日線</button><button type="button" data-v="W">週線</button><button type="button" data-v="M">月線</button></span>
+            <span class="seg" id="sar-view"><button type="button" data-v="3m">近 3 個月</button><button type="button" data-v="ytd">年初至今</button><button type="button" data-v="all">全部</button></span>
             <label>AF 起始 <input type="number" id="af-start" step="0.01" min="0.01" max="0.1" value="0.02"></label>
             <label>AF 上限 <input type="number" id="af-max" step="0.01" min="0.1" max="0.5" value="0.2"></label>
             <label>容錯 % <input type="number" id="sar-tol" step="0.5" min="0" max="5" value="1"></label>
           </div>
           <p class="desc" id="sar-desc"></p>
           <div class="chart tall" id="c-sar"></div><div class="stats" id="s-sar"></div></div>
-        <div class="panel wide"><h3>乖離率線性回歸</h3>
+        <div class="panel"><h3>乖離率線性回歸</h3>
           <div class="ctrls">
-            <span class="seg" id="bias-ma"><button data-v="100">100 日均線</button><button data-v="260">260 日均線</button></span>
+            <span class="seg" id="bias-ma"><button type="button" data-v="100">100 日均線</button><button type="button" data-v="260">260 日均線</button></span>
             <label>起始日 <input type="date" id="bias-start"></label>
           </div>
           <p class="desc">乖離率＝收盤價相對均線的偏離 %，再對時間做回歸，看目前偏熱或偏冷。</p>
           <div class="chart" id="c-bias"></div><div class="stats" id="s-bias"></div></div>
-        <div class="panel wide"><h3>股價回歸通道</h3>
+        <div class="panel"><h3>股價回歸通道</h3>
           <div class="ctrls">
-            <span class="seg" id="ch-start"><button data-v="2020-03-02">2020/03/02</button><button data-v="2022-10-03">2022/10/03</button><button data-v="2025-04-01">2025/04/01</button></span>
+            <span class="seg" id="ch-start"><button type="button" data-v="2020-03-02">2020/03/02</button><button type="button" data-v="2022-10-03">2022/10/03</button><button type="button" data-v="2025-04-01">2025/04/01</button></span>
             <label>自訂起點 <input type="date" id="ch-custom"></label>
-            <span class="seg" id="ch-mode"><button data-v="diff">等差</button><button data-v="log">等比</button></span>
+            <span class="seg" id="ch-mode"><button type="button" data-v="diff">等差</button><button type="button" data-v="log">等比</button></span>
           </div>
           <p class="desc">從起點到最新一日的收盤價做線性（等差）或對數（等比）回歸，±1、±2 個標準差為通道。</p>
           <div class="chart tall" id="c-ch"></div><div class="stats" id="s-ch"></div></div>
@@ -281,19 +321,34 @@ function render(c: Ctx) {
       $('#tab-rev').hidden = tech;
       $('#tab-tech').hidden = !tech;
       if (tech) drawTech(); // 隱藏時 Plotly 量不到寬度，切換時才畫
+      else if (revDirty) drawRev(c);
     }));
 
+  const tg = $<HTMLButtonElement>('#detail-toggle');
+  const box = $('#detail-tbl');
+  tg.addEventListener('click', () => {
+    const open = tg.getAttribute('aria-expanded') !== 'true';
+    tg.setAttribute('aria-expanded', String(open));
+    if (open && !box.innerHTML) box.innerHTML = detailTable(a);
+    box.hidden = !open;
+  });
   $('#csv').addEventListener('click', (e) => { e.preventDefault(); downloadCsv(c); });
-  revCharts(a, unit, { ma: $('#c-ma'), season: $('#c-season'), cum: $('#c-cum') });
   document.querySelectorAll<HTMLButtonElement>('#rev-mode button').forEach((b) =>
     b.addEventListener('click', () => {
       revMode = b.dataset.v as ChannelMode;
       try { localStorage.setItem('rev-mode', revMode); } catch { /* ignore */ }
       drawTrend(c, true);
     }));
-  drawTrend(c, false);
+  drawRev(c);
   bindTech();
   techDrawn = false;
+}
+
+let revDirty = false;
+function drawRev(c: Ctx) {
+  revDirty = false;
+  revCharts(c.a, c.unit, { ma: $('#c-ma'), season: $('#c-season'), cum: $('#c-cum') });
+  drawTrend(c, false);
 }
 
 let revMode: ChannelMode = (localStorage.getItem('rev-mode') as ChannelMode) === 'log' ? 'log' : 'linear';
@@ -321,26 +376,28 @@ function drawTrend(c: Ctx, refreshSummary: boolean) {
     const items = revenueItems(c.a, c.unit, ch);
     const idx = items.findIndex((x) => x.name.startsWith('營收趨勢通道'));
     if (idx >= 0) tiles[idx].outerHTML = reportRows([items[idx]]);
+    const sum = document.querySelector('.grp.rev .sum-tile');
+    if (sum) sum.outerHTML = subtotalTile(items);
   }
 }
 
 function cagrBlock(a: RevenueAnalysis) {
-  return `<div class="cagr">${a.cagr.map((x) => `<div>${x.label} CAGR<b>${x.rate == null ? '–' : (x.rate * 100).toFixed(2) + '%'}</b>${x.rate == null ? '資料不足' : `${x.startYm.replace('-', '/')} → ${x.endYm.replace('-', '/')}，12M 均 ${num(x.start)} → ${num(x.end)}`}</div>`).join('')}</div>`;
+  return `<div class="cagr">${a.cagr.map((x) => `<div><span>${x.label} CAGR</span><b>${x.rate == null ? '–' : (x.rate * 100).toFixed(2) + '%'}</b><span>${x.rate == null ? '資料不足' : `${x.startYm.replace('-', '/')} → ${x.endYm.replace('-', '/')}，12M 均 ${num(x.start)} → ${num(x.end)}`}</span></div>`).join('')}</div>`;
 }
 
 function matrixTable(a: RevenueAnalysis) {
   const ys = a.years;
-  const head = `<tr><th>月份</th><th>${a.curYear} 今年累增</th><th>${a.curYear - 1} 去年累增</th>${ys.map((y) => `<th>${y}</th>`).join('')}</tr>`;
+  const head = `<thead><tr><th scope="col">月份</th><th scope="col">${a.curYear} 今年累增</th><th scope="col">${a.curYear - 1} 去年累增</th>${ys.map((y) => `<th scope="col">${y}</th>`).join('')}</tr></thead>`;
   const L = a.latest!;
-  const body = Array.from({ length: 12 }, (_, m) => `<tr><td>${m + 1} 月</td>${pctCell(a.cumThisYear[m])}${pctCell(a.cumLastYear[m])}${ys
-    .map((y) => `<td class="${y === L.year && m + 1 === L.month ? 'cur' : ''}">${num(a.seasonal[y][m])}</td>`).join('')}</tr>`).join('');
-  const sum = `<tr class="sum"><td>年成長</td><td></td><td></td>${ys.map((y) => pctCell(a.annualGrowth[y])).join('')}</tr>`;
-  return `<table>${head}${body}${sum}</table>`;
+  const body = Array.from({ length: 12 }, (_, m) => `<tr><th scope="row">${m + 1} 月</th>${pctCell(a.cumThisYear[m])}${pctCell(a.cumLastYear[m])}${ys
+    .map((y) => `<td class="${y === L.year && m + 1 === L.month ? 'now' : ''}">${num(a.seasonal[y][m])}</td>`).join('')}</tr>`).join('');
+  const sum = `<tfoot><tr><th scope="row">年成長</th><td></td><td></td>${ys.map((y) => pctCell(a.annualGrowth[y])).join('')}</tr></tfoot>`;
+  return `<table class="mx">${head}<tbody>${body}</tbody>${sum}</table>`;
 }
 
 function detailTable(a: RevenueAnalysis) {
-  const rows = [...a.rows].reverse().map((r) => `<tr><td>${r.ym.replace('-', '/')}</td><td>${num(r.rev)}</td>${pctCell(r.mom)}${pctCell(r.yoy)}${pctCell(r.cumYoy)}<td>${num(r.ma3)}</td><td>${num(r.ma12)}</td><td>${r.doubleUp ? '<span class="flag">雙增</span>' : ''}</td><td>${r.newHigh ? '<span class="flag">新高</span>' : ''}</td></tr>`).join('');
-  return `<table><tr><th>年月</th><th>營收</th><th>月增</th><th>年增</th><th>累計年增</th><th>3M 均</th><th>12M 均</th><th>雙增</th><th>創新高</th></tr>${rows}</table>`;
+  const rows = [...a.rows].reverse().map((r) => `<tr><th scope="row">${r.ym.replace('-', '/')}</th><td>${num(r.rev)}</td>${pctCell(r.mom)}${pctCell(r.yoy)}${pctCell(r.cumYoy)}<td>${num(r.ma3)}</td><td>${num(r.ma12)}</td><td>${r.doubleUp ? '雙增' : ''}</td><td>${r.newHigh ? '新高' : ''}</td></tr>`).join('');
+  return `<table class="mx"><thead><tr><th scope="col">年月</th><th scope="col">營收</th><th scope="col">月增</th><th scope="col">年增</th><th scope="col">累計年增</th><th scope="col">3M 均</th><th scope="col">12M 均</th><th scope="col">雙增</th><th scope="col">創新高</th></tr></thead><tbody>${rows}</tbody></table>`;
 }
 
 function downloadCsv(c: Ctx) {
@@ -363,7 +420,8 @@ function segSync(id: string, v: string) {
 function bindTech() {
   const seg = (id: string, fn: (v: string) => void) =>
     document.querySelectorAll<HTMLButtonElement>(`#${id} button`).forEach((b) => b.addEventListener('click', () => { fn(b.dataset.v!); drawTech(true); }));
-  seg('sar-period', (v) => (T.sarPeriod = v as any));
+  seg('sar-period', (v) => { T.sarPeriod = v as any; T.sarView = v === 'D' ? '3m' : 'all'; });
+  seg('sar-view', (v) => (T.sarView = v as SarView));
   seg('bias-ma', (v) => (T.biasMa = Number(v)));
   seg('ch-start', (v) => { T.chStart = v; $<HTMLInputElement>('#ch-custom').value = ''; });
   seg('ch-mode', (v) => (T.chMode = v as any));
@@ -384,12 +442,13 @@ function bindTech() {
   cc.addEventListener('change', () => { if (cc.value) { T.chStart = cc.value; drawTech(true); } });
 }
 
-const stat = (pairs: [string, string][]) => pairs.map(([k, v]) => `<span>${k}<b>${v}</b></span>`).join('');
+const stat = (pairs: [string, string][]) => pairs.map(([k, v]) => `<div><span>${k}</span><b>${v}</b></div>`).join('');
 
 function drawTech(force = false) {
   if (!ctx || (techDrawn && !force)) return;
   techDrawn = true;
   segSync('sar-period', T.sarPeriod);
+  segSync('sar-view', T.sarView);
   segSync('bias-ma', String(T.biasMa));
   segSync('ch-start', T.chStart);
   segSync('ch-mode', T.chMode);
@@ -400,9 +459,9 @@ function drawTech(force = false) {
     $('#s-cop').innerHTML = stat([['最新月收盤', cop.close[cop.close.length - 1].toFixed(2)], ['最新 Coppock', cop.last.toFixed(2)], ['目前狀態', `${cop.bullish ? '多頭區（>0）' : '空頭區（<0）'}，${cop.rising ? '走升' : '走弱'}`]]);
   } else $('#s-cop').textContent = '月線資料不足 24 個月，無法計算 Coppock。';
 
-  $('#sar-desc').textContent = { D: '日 K 線，回溯最近 1 年', W: '週 K 線，回溯最近 3 年（週一對齊）', M: '月 K 線，回溯最近 5 年' }[T.sarPeriod] + '。收盤價穿越 SAR 超過容錯 % 才判定反轉。';
+  $('#sar-desc').textContent = { D: '日 K 線，回溯最近 1 年', W: '週 K 線，回溯最近 3 年（週一對齊）', M: '月 K 線，回溯最近 5 年' }[T.sarPeriod] + '。收盤價穿越 SAR 超過容錯 % 才判定反轉。圖可左右拖曳往前看，雙擊回到全部。';
   if (sar) {
-    sarChart(sar, $('#c-sar'));
+    sarChart(sar, $('#c-sar'), T.sarView);
     $('#s-sar').innerHTML = stat([['目前趨勢', sar.lastTrend > 0 ? '看漲（多頭）' : '看跌（空頭）'], ['收盤價', sar.bars[sar.bars.length - 1].close.toFixed(2)], [sar.lastTrend > 0 ? 'SAR 支撐位置' : 'SAR 壓力位置', sar.lastSar.toFixed(2)], ['目前 AF', sar.lastAf.toFixed(2)], ['轉向日', sar.flipDate]]);
   } else $('#s-sar').textContent = '股價資料不足。';
 
