@@ -174,12 +174,12 @@ function computeTech(c: Ctx) {
 // ---------- 版面 ----------
 function reportRows(items: Item[]) {
   const sym = { good: '✓', mid: '–', bad: '!' };
+  const word = { good: '佳', mid: '中性', bad: '留意' };
   return items.map((x) => `
-    <div class="row">
-      <span class="mark ${x.level}" aria-label="${x.level === 'good' ? '佳' : x.level === 'bad' ? '留意' : '中性'}">${sym[x.level]}</span>
-      <span class="nm">${esc(x.name)}</span>
-      <span class="val">${esc(x.value)}</span>
-      <span class="note">${esc(x.note)}</span>
+    <div class="tile ${x.level}" title="${esc(x.name)}：${esc(x.value)}。${esc(x.note)}">
+      <div class="t-top"><span class="mark ${x.level}" aria-label="${word[x.level]}">${sym[x.level]}</span><span class="nm">${esc(x.name)}</span></div>
+      <div class="val">${esc(x.value)}</div>
+      <div class="note">${esc(x.note)}</div>
     </div>`).join('');
 }
 
@@ -204,19 +204,17 @@ function render(c: Ctx) {
   el.innerHTML = `
     <section class="head">
       <div class="who">
-        <div class="tags"><span>${esc(MARKET[st.market] ?? st.market)}</span><span>${esc(st.industry)}</span>${lastClose ? `<span>收盤 ${lastClose.close.toFixed(2)}（${lastClose.date}）</span>` : ''}</div>
         <h1>${esc(st.name)}<small>${st.id}</small></h1>
+        <div class="tags"><span>${esc(MARKET[st.market] ?? st.market)}</span><span>${esc(st.industry)}</span>${lastClose ? `<span>收盤 ${lastClose.close.toFixed(2)}（${lastClose.date}）</span>` : ''}</div>
       </div>
-      <div>
+      <div class="verdict-box">
         <p class="verdict">${esc(v)}</p>
         <div class="verdict-sub">營收資料 ${first.ym.replace('-', '/')}–${L.ym.replace('-', '/')}，共 ${a.rows.length} 個月${first.ym > c.from ? '（此股最早公告月起）' : ''}。僅供研究參考，非投資建議。</div>
       </div>
     </section>
     <section class="report" aria-label="指標摘要">
-      <div><h2>營收狀況</h2>${reportRows(ri)}</div>
-      <div><h2>技術面（日線 SAR、年線乖離、2022/10/03 起回歸通道）</h2>${reportRows(ti) || '<p class="desc">股價資料不足，無法計算。</p>'}
-        <div class="legend-key"><span><i class="mark good">✓</i>佳</span><span><i class="mark mid">–</i>中性</span><span><i class="mark bad">!</i>留意</span></div>
-      </div>
+      <div class="grp rev"><h2>營收狀況</h2><div class="tiles">${reportRows(ri)}</div></div>
+      <div class="grp tech"><h2>技術面 <span class="hint">日線 SAR、年線乖離、2022/10/03 起通道</span></h2><div class="tiles">${reportRows(ti) || '<p class="desc">股價資料不足，無法計算。</p>'}</div></div>
     </section>
     <nav class="tabs" role="tablist">
       <button role="tab" aria-selected="true" data-tab="rev">月營收分析</button>

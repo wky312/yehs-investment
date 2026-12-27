@@ -74,7 +74,7 @@ export function revenueItems(a: RevenueAnalysis, unit: string): Item[] {
   if (c.length) {
     const main = a.cagr[1].rate ?? c[c.length - 1].rate!;
     out.push({
-      group: '營收', name: '年複合成長率', value: c.map((x) => `${x.years}年 ${(x.rate! * 100).toFixed(1)}%`).join('／'),
+      group: '營收', name: `CAGR ${c.map((x) => x.years).join('／')} 年`, value: c.map((x) => (x.rate! * 100).toFixed(1)).join('／') + '%',
       level: lvl(main * 100, 10, 0),
       note: `以 12 月的 12 個月平均營收計算，終點 ${c[0].endYm.replace('-', '/')}`,
     });

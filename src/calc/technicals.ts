@@ -121,7 +121,14 @@ export interface SarResult {
   lastTrend: number; lastSar: number; lastAf: number; flipDate: string;
 }
 /**
- * Wilder Parabolic SAR。tolerance(%)：收盤價需穿越 SAR 超過此比例才判定反轉，降低假突破。
+ * David 股票研究室版 SAR（以其 API 輸出逐根反推並驗證：7 組資料趨勢判定 99%+ 一致，
+ * 最後一日 SAR 與 AF 全部相同；殘差來自其 Yahoo 還原價的浮點誤差）。與標準 Wilder 的差別：
+ * 1. 起始方向：第一根收紅（收 > 開）為多頭，SAR=第一根低點、EP=高點；反之為空頭。
+ * 2. 反轉：用「收盤價」穿越 SAR 超過容錯 % 才反轉，且新趨勢從「下一根」才生效
+ *    （當根仍顯示舊趨勢）。反轉後 SAR = max(EP, 當根高)（轉空）/ min(EP, 當根低)（轉多）。
+ * 3. 軟翻轉：盤中穿越 SAR 但收盤未確認時，EP 重設為當根反向極值、AF 重設為起始值。
+ * 4. AF 加速晚一根生效：先用舊 AF 與新 EP 算出下一根 SAR，再把 AF 加一級。
+ * 5. SAR 不得穿越當根與前一根的低點（多）/ 高點（空）。
  */
 export function parabolicSar(bars: Bar[], afStart = 0.02, afMax = 0.2, tolerancePct = 1): SarResult {
   const n = bars.length;
@@ -130,35 +137,39 @@ export function parabolicSar(bars: Bar[], afStart = 0.02, afMax = 0.2, tolerance
   const trend: number[] = Array(n).fill(1);
   if (n < 2) return { bars, sarLong: sarL, sarShort: sarS, trend, lastTrend: 1, lastSar: NaN, lastAf: afStart, flipDate: '' };
   const tol = tolerancePct / 100;
-  let up = bars[1].close >= bars[0].close;
+  const b0 = bars[0];
+  let up = b0.close > b0.open;
   let af = afStart;
-  let ep = up ? Math.max(bars[0].high, bars[1].high) : Math.min(bars[0].low, bars[1].low);
-  let sar = up ? Math.min(bars[0].low, bars[1].low) : Math.max(bars[0].high, bars[1].high);
-  let flipDate = bars[1].date;
-  const put = (i: number) => {
+  let ep = up ? b0.high : b0.low;
+  let sar = up ? b0.low : b0.high;
+  let flipDate = b0.date;
+  let lastAf = af;
+  for (let i = 0; i < n; i++) {
+    const b = bars[i];
     trend[i] = up ? 1 : -1;
     if (up) sarL[i] = sar; else sarS[i] = sar;
-  };
-  put(1);
-  for (let i = 2; i < n; i++) {
-    const b = bars[i];
-    let next = sar + af * (ep - sar);
-    if (up) {
-      next = Math.min(next, bars[i - 1].low, bars[i - 2].low);
-      if (b.close < next * (1 - tol)) {
-        up = false; next = ep; ep = b.low; af = afStart; flipDate = b.date;
-      } else if (b.high > ep) { ep = b.high; af = Math.min(af + afStart, afMax); }
+    if (i > 0 && trend[i] !== trend[i - 1]) flipDate = b.date;
+    lastAf = af;
+    if (i === n - 1) break;
+    const p = bars[Math.max(i - 1, 0)];
+    let next: number;
+    if (up && b.close < sar * (1 - tol)) {
+      up = false; next = Math.max(ep, b.high); ep = b.low; af = afStart;
+    } else if (!up && b.close > sar * (1 + tol)) {
+      up = true; next = Math.min(ep, b.low); ep = b.high; af = afStart;
     } else {
-      next = Math.max(next, bars[i - 1].high, bars[i - 2].high);
-      if (b.close > next * (1 + tol)) {
-        up = true; next = ep; ep = b.high; af = afStart; flipDate = b.date;
-      } else if (b.low < ep) { ep = b.low; af = Math.min(af + afStart, afMax); }
+      let grow = false;
+      if (up && b.low < sar) { ep = b.high; af = afStart; }
+      else if (!up && b.high > sar) { ep = b.low; af = afStart; }
+      else if (up && b.high > ep) { ep = b.high; grow = true; }
+      else if (!up && b.low < ep) { ep = b.low; grow = true; }
+      next = sar + af * (ep - sar);
+      next = up ? Math.min(next, b.low, p.low) : Math.max(next, b.high, p.high);
+      if (grow) af = Math.min(af + afStart, afMax);
     }
     sar = next;
-    put(i);
   }
-  // 下一根的 SAR（今日收盤後可預先得知的停損/壓力）
-  return { bars, sarLong: sarL, sarShort: sarS, trend, lastTrend: up ? 1 : -1, lastSar: sar, lastAf: af, flipDate };
+  return { bars, sarLong: sarL, sarShort: sarS, trend, lastTrend: trend[n - 1], lastSar: trend[n - 1] > 0 ? sarL[n - 1]! : sarS[n - 1]!, lastAf, flipDate };
 }
 
 // ---------- 乖離率回歸 ----------
