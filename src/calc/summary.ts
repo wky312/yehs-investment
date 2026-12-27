@@ -1,5 +1,5 @@
 // 摘要燈號：把各指標轉成「佳 / 中性 / 留意」與一句白話。
-import type { RevenueAnalysis } from './revenue';
+import type { RevenueAnalysis, RevChannel } from './revenue';
 import type { CoppockResult, SarResult, BiasResult, ChannelResult } from './technicals';
 
 export type Level = 'good' | 'mid' | 'bad';
@@ -15,7 +15,7 @@ const f1 = (v: number) => `${v >= 0 ? '+' : ''}${v.toFixed(1)}%`;
 const sig = (z: number) => `${z >= 0 ? '+' : ''}${z.toFixed(2)}σ`;
 const lvl = (v: number, good: number, bad: number): Level => (v >= good ? 'good' : v < bad ? 'bad' : 'mid');
 
-export function revenueItems(a: RevenueAnalysis, unit: string): Item[] {
+export function revenueItems(a: RevenueAnalysis, unit: string, ch: RevChannel): Item[] {
   const out: Item[] = [];
   const L = a.latest;
   if (!L) return out;
@@ -48,10 +48,10 @@ export function revenueItems(a: RevenueAnalysis, unit: string): Item[] {
     });
   }
 
-  if (a.channelZ != null) {
-    const z = a.channelZ;
+  if (ch.z != null) {
+    const z = ch.z;
     out.push({
-      group: '營收', name: '營收趨勢通道', value: sig(z), level: z >= 1 ? 'good' : z < -1 ? 'bad' : 'mid',
+      group: '營收', name: `營收趨勢通道（${ch.mode === 'log' ? '對數' : '線性'}）`, value: sig(z), level: z >= 1 ? 'good' : z < -1 ? 'bad' : 'mid',
       note: z >= 1 ? '高於長期趨勢線，成長在加速' : z < -1 ? '低於長期趨勢線，成長落後' : '貼近長期趨勢線',
     });
   }

@@ -42,3 +42,19 @@ describe('TSMC 對 Excel', () => {
     expect(a.seasonal[2022][11]).toBe(1926);
   });
 });
+
+import { revenueChannel } from '../src/calc/revenue';
+describe('營收通道切換', () => {
+  it('線性模式與 Excel 一致', () => {
+    const c = revenueChannel(a.rows, 'linear');
+    expect(c.sd).toBeCloseTo(581.1818311, 5);
+    expect(c.tl[18]!).toBeCloseTo(400.1128345, 5); // 2016-07
+  });
+  it('對數模式：帶狀以等比例包住趨勢線', () => {
+    const c = revenueChannel(a.rows, 'log');
+    const k = 50;
+    expect(c.p1[k]! / c.tl[k]!).toBeCloseTo(c.tl[k]! / c.m1[k]!, 8);
+    expect(c.monthlyGrowth!).toBeGreaterThan(0);
+    console.log('TSMC 線性 R2', revenueChannel(a.rows, 'linear').r2, 'OOS', revenueChannel(a.rows, 'linear').oosMape, '| 對數 R2', c.r2, 'OOS', c.oosMape, 'z', c.z);
+  });
+});

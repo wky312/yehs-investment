@@ -194,3 +194,63 @@ export function analyzeRevenue(all: MonthRev[], startYm: string): RevenueAnalysi
 
   return { rows, slope, intercept, sd, years, seasonal, annualGrowth, curYear, cumThisYear, cumLastYear, cagr, latest: lastRow, doubleUpStreak, channelZ };
 }
+
+// ---------- 營收趨勢通道：線性 / 對數 可切換 ----------
+export type ChannelMode = 'linear' | 'log';
+export interface RevChannel {
+  mode: ChannelMode;
+  tl: (number | null)[]; p2: (number | null)[]; p1: (number | null)[]; m1: (number | null)[]; m2: (number | null)[];
+  sd: number; // 線性：元；對數：ln 單位
+  z: number | null; // 最新月位於幾個 SD
+  r2: number | null; // 擬合度（以原始營收計算，兩種模式可比較）
+  oosMape: number | null; // 樣本外誤差：用「最近 12 個月以前」的資料擬合，預測最近 12 個月的平均絕對誤差 %
+  monthlyGrowth: number | null; // 對數模式：趨勢隱含的月成長率；線性模式：每月增加金額
+}
+
+function fit(pts: [number, number][], mode: ChannelMode) {
+  const P = mode === 'log' ? pts.filter((p) => p[1] > 0).map(([x, y]) => [x, Math.log(y)] as [number, number]) : pts;
+  const n = P.length;
+  if (n < 3) return null;
+  const mx = P.reduce((s, p) => s + p[0], 0) / n;
+  const my = P.reduce((s, p) => s + p[1], 0) / n;
+  const sxy = P.reduce((s, p) => s + (p[0] - mx) * (p[1] - my), 0);
+  const sxx = P.reduce((s, p) => s + (p[0] - mx) ** 2, 0);
+  const slope = sxy / sxx;
+  const intercept = my - slope * mx;
+  const sd = Math.sqrt(P.reduce((s, p) => s + (p[1] - (slope * p[0] + intercept)) ** 2, 0) / n);
+  const at = (x: number, k = 0) => {
+    const v = slope * x + intercept + k * sd;
+    return mode === 'log' ? Math.exp(v) : v;
+  };
+  return { slope, intercept, sd, at };
+}
+
+export function revenueChannel(rows: RevRow[], mode: ChannelMode): RevChannel {
+  const pts = rows.map((r, k) => [k + 1, r.rev] as const).filter((p) => p[1] != null) as [number, number][];
+  const empty: RevChannel = { mode, tl: [], p2: [], p1: [], m1: [], m2: [], sd: 0, z: null, r2: null, oosMape: null, monthlyGrowth: null };
+  const f = fit(pts, mode);
+  if (!f) return empty;
+  const xs = rows.map((_, k) => k + 1);
+  const last = [...pts].reverse()[0];
+  const lv = mode === 'log' ? Math.log(last[1]) : last[1];
+  const z = f.sd > 0 && (mode === 'linear' || last[1] > 0) ? (lv - (f.slope * last[0] + f.intercept)) / f.sd : null;
+  // R²：原始營收對趨勢線
+  const my = pts.reduce((s, p) => s + p[1], 0) / pts.length;
+  const ssTot = pts.reduce((s, p) => s + (p[1] - my) ** 2, 0);
+  const ssRes = pts.reduce((s, p) => s + (p[1] - f.at(p[0])) ** 2, 0);
+  // 樣本外：前段擬合，預測最後 12 個月
+  let oosMape: number | null = null;
+  if (pts.length >= 48) {
+    const train = pts.slice(0, -12), test = pts.slice(-12);
+    const g = fit(train, mode);
+    if (g) oosMape = (test.reduce((s, p) => s + Math.abs(g.at(p[0]) / p[1] - 1), 0) / test.length) * 100;
+  }
+  return {
+    mode, sd: f.sd, z,
+    tl: xs.map((x) => f.at(x)), p2: xs.map((x) => f.at(x, 2)), p1: xs.map((x) => f.at(x, 1)),
+    m1: xs.map((x) => f.at(x, -1)), m2: xs.map((x) => f.at(x, -2)),
+    r2: ssTot > 0 ? 1 - ssRes / ssTot : null,
+    oosMape,
+    monthlyGrowth: mode === 'log' ? (Math.exp(f.slope) - 1) * 100 : f.slope,
+  };
+}

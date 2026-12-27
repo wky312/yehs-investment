@@ -1,5 +1,5 @@
 // Plotly 圖表（延遲載入）
-import type { RevenueAnalysis } from './calc/revenue';
+import type { RevenueAnalysis, RevChannel } from './calc/revenue';
 import type { CoppockResult, SarResult, BiasResult, ChannelResult } from './calc/technicals';
 
 let P: any = null;
@@ -54,14 +54,6 @@ export async function revCharts(a: RevenueAnalysis, unit: string, el: Record<str
     line(x, a.rows.map((r) => r.ma12), '12 個月平均', S[1], { hovertemplate: `%{y:${fmt}}` }),
   ], base({ yaxis: { ...base().yaxis, ...ytitle }, xaxis: { ...base().xaxis, hoverformat: '%Y/%m' } }), cfg);
 
-  await Pl.react(el.trend, [
-    ...bandTraces(x, {
-      p2: a.rows.map((r) => r.p2!), p1: a.rows.map((r) => r.p1!), mid: a.rows.map((r) => r.tl!),
-      m1: a.rows.map((r) => r.m1!), m2: a.rows.map((r) => r.m2!),
-    }, fmt).map((t: any) => (t.name === '回歸中線' ? { ...t, name: '趨勢線 TL' } : t)),
-    line(x, a.rows.map((r) => r.rev), '月營收', INK, { line: { width: 2 }, hovertemplate: `%{y:${fmt}}` }),
-  ], base({ yaxis: { ...base().yaxis, ...ytitle }, xaxis: { ...base().xaxis, hoverformat: '%Y/%m' } }), cfg);
-
   const months = Array.from({ length: 12 }, (_, i) => `${i + 1}月`);
   await Pl.react(el.season, a.years.map((y, k) => ({
     type: 'scatter', mode: 'lines+markers', x: months, y: a.seasonal[y], name: String(y),
@@ -73,6 +65,31 @@ export async function revCharts(a: RevenueAnalysis, unit: string, el: Record<str
     { type: 'scatter', mode: 'lines+markers', x: months, y: a.cumThisYear, name: `${a.curYear} 今年累增`, line: { color: S[0], width: 3 }, marker: { size: 8, line: { color: '#fff', width: 1.5 } }, hovertemplate: '%{y:.2f}%' },
     { type: 'scatter', mode: 'lines+markers', x: months, y: a.cumLastYear, name: `${a.curYear - 1} 去年累增`, line: { color: S[1], width: 2 }, marker: { size: 7, line: { color: '#fff', width: 1.5 } }, hovertemplate: '%{y:.2f}%' },
   ], base({ yaxis: { ...base().yaxis, ticksuffix: '%', zeroline: true, zerolinecolor: '#b9c4c0' } }), cfg);
+}
+
+/** 對數軸用 1-2-5 刻度 */
+function logTicks(vals: (number | null)[]) {
+  const v = vals.filter((x): x is number => x != null && x > 0);
+  if (!v.length) return {};
+  const lo = Math.min(...v), hi = Math.max(...v);
+  const ticks: number[] = [];
+  for (let e = Math.floor(Math.log10(lo)); e <= Math.ceil(Math.log10(hi)); e++)
+    for (const m of [1, 2, 5]) { const t = m * 10 ** e; if (t >= lo * 0.8 && t <= hi * 1.25) ticks.push(t); }
+  return { tickvals: ticks, ticktext: ticks.map((t) => t.toLocaleString('zh-TW', { maximumFractionDigits: 2 })) };
+}
+
+export async function trendChart(a: RevenueAnalysis, ch: RevChannel, unit: string, el: HTMLElement) {
+  const Pl = await plotly();
+  const x = a.rows.map((r) => ymDate(r.ym));
+  const fmt = '.2f';
+  await Pl.react(el, [
+    ...bandTraces(x, { p2: ch.p2 as number[], p1: ch.p1 as number[], mid: ch.tl as number[], m1: ch.m1 as number[], m2: ch.m2 as number[] }, fmt)
+      .map((t: any) => (t.name === '回歸中線' ? { ...t, name: '趨勢線 TL' } : t)),
+    line(x, a.rows.map((r) => r.rev), '月營收', INK, { line: { width: 2 }, hovertemplate: `%{y:${fmt}}` }),
+  ], base({
+    yaxis: { ...base().yaxis, title: { text: ch.mode === 'log' ? `${unit}（對數刻度）` : unit, font: { size: 12 } }, type: ch.mode === 'log' ? 'log' : 'linear', ...(ch.mode === 'log' ? logTicks([...a.rows.map((r) => r.rev), ...ch.p2, ...ch.m2]) : {}) },
+    xaxis: { ...base().xaxis, hoverformat: '%Y/%m' },
+  }), cfg);
 }
 
 // ---------------- 技術指標 ----------------

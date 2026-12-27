@@ -1,8 +1,8 @@
 import './style.css';
-import { analyzeRevenue, type MonthRev, type RevenueAnalysis } from './calc/revenue';
+import { analyzeRevenue, revenueChannel, type ChannelMode, type MonthRev, type RevenueAnalysis } from './calc/revenue';
 import { adjustBars, resample, coppock, parabolicSar, biasRegression, regressionChannel, type Bar } from './calc/technicals';
 import { revenueItems, techItems, verdict, type Item } from './calc/summary';
-import { revCharts, coppockChart, sarChart, biasChart, channelChart } from './charts';
+import { revCharts, trendChart, coppockChart, sarChart, biasChart, channelChart } from './charts';
 
 // ---------- 資料 ----------
 interface Stock { id: string; name: string; market: string; industry: string }
@@ -193,7 +193,7 @@ function render(c: Ctx) {
     Object.assign(T, save);
     return r;
   })();
-  const ri = revenueItems(a, unit);
+  const ri = revenueItems(a, unit, revenueChannel(a.rows, revMode));
   const ti = techItems(d.cop, d.sar, d.bias, d.ch);
   const v = verdict(ri, ti, a, d.sar, d.ch);
   const L = a.latest!;
@@ -223,7 +223,9 @@ function render(c: Ctx) {
     <section id="tab-rev">
       <div class="grid2">
         <div class="panel"><h3>營收均線：3 個月 vs 12 個月</h3><p class="desc">3 個月均在 12 個月均之上，代表近期營收動能高於過去一年平均。</p><div class="chart" id="c-ma"></div></div>
-        <div class="panel"><h3>月營收與長期趨勢通道</h3><p class="desc">對全期月營收做線性回歸，±1、±2 個標準差畫出正常波動範圍。</p><div class="chart" id="c-trend"></div></div>
+        <div class="panel"><h3>月營收與長期趨勢通道</h3>
+          <div class="ctrls"><span class="seg" id="rev-mode"><button data-v="linear">線性回歸</button><button data-v="log">對數回歸</button></span></div>
+          <p class="desc" id="trend-desc"></p><div class="chart" id="c-trend"></div><div class="stats" id="s-trend"></div></div>
         <div class="panel"><h3>季節性：近 ${a.years.length} 年各月營收</h3><p class="desc">同一個月份跨年比較，看淡旺季與今年是否超越往年。</p><div class="chart" id="c-season"></div></div>
         <div class="panel"><h3>營收同期累增：今年 vs 去年</h3><p class="desc">每個月份的「年初至今累計營收」相對前一年同期的成長率。</p><div class="chart" id="c-cum"></div></div>
         <div class="panel wide"><h3>營收總表</h3><p class="desc">單位：${unit}。累增＝年初至該月累計營收的年增率；年成長＝全年合計相對前一年。</p>
@@ -282,9 +284,44 @@ function render(c: Ctx) {
     }));
 
   $('#csv').addEventListener('click', (e) => { e.preventDefault(); downloadCsv(c); });
-  revCharts(a, unit, { ma: $('#c-ma'), trend: $('#c-trend'), season: $('#c-season'), cum: $('#c-cum') });
+  revCharts(a, unit, { ma: $('#c-ma'), season: $('#c-season'), cum: $('#c-cum') });
+  document.querySelectorAll<HTMLButtonElement>('#rev-mode button').forEach((b) =>
+    b.addEventListener('click', () => {
+      revMode = b.dataset.v as ChannelMode;
+      try { localStorage.setItem('rev-mode', revMode); } catch { /* ignore */ }
+      drawTrend(c, true);
+    }));
+  drawTrend(c, false);
   bindTech();
   techDrawn = false;
+}
+
+let revMode: ChannelMode = (localStorage.getItem('rev-mode') as ChannelMode) === 'log' ? 'log' : 'linear';
+
+function drawTrend(c: Ctx, refreshSummary: boolean) {
+  const lin = revenueChannel(c.a.rows, 'linear');
+  const lg = revenueChannel(c.a.rows, 'log');
+  const ch = revMode === 'log' ? lg : lin;
+  segSync('rev-mode', revMode);
+  $('#trend-desc').textContent = revMode === 'log'
+    ? '對 ln(月營收) 做回歸＝假設營收以固定「成長率」複利成長；±1、±2 個標準差是等比例的波動帶，適合長期高成長股。'
+    : '對月營收做線性回歸＝假設每月固定「增加金額」；±1、±2 個標準差畫出正常波動範圍（與 Excel 相同）。';
+  trendChart(c.a, ch, c.unit, $('#c-trend'));
+  const pct = (v: number | null, d = 1) => (v == null ? '–' : v.toFixed(d) + '%');
+  const r2 = (v: number | null) => (v == null ? '–' : v.toFixed(2));
+  const better = lin.oosMape != null && lg.oosMape != null ? (lg.oosMape < lin.oosMape ? '對數' : '線性') : null;
+  $('#s-trend').innerHTML = stat([
+    ['目前位置', ch.z == null ? '–' : `${ch.z >= 0 ? '+' : ''}${ch.z.toFixed(2)}σ`],
+    [revMode === 'log' ? '趨勢月成長率' : '趨勢每月增加', revMode === 'log' ? pct(ch.monthlyGrowth, 2) : `${num(ch.monthlyGrowth)} ${c.unit}`],
+    ['擬合度 R²（線性／對數）', `${r2(lin.r2)}／${r2(lg.r2)}`],
+    ['預測最近 12 個月誤差（線性／對數）', `${pct(lin.oosMape)}／${pct(lg.oosMape)}${better ? `，${better}較準` : ''}`],
+  ]);
+  if (refreshSummary) {
+    const tiles = document.querySelectorAll('.grp.rev .tile');
+    const items = revenueItems(c.a, c.unit, ch);
+    const idx = items.findIndex((x) => x.name.startsWith('營收趨勢通道'));
+    if (idx >= 0) tiles[idx].outerHTML = reportRows([items[idx]]);
+  }
 }
 
 function cagrBlock(a: RevenueAnalysis) {
