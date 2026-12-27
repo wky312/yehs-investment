@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="zh-Hant-TW">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>個股體檢｜月營收與技術指標</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&family=Noto+Serif+TC:wght@600;900&display=swap" rel="stylesheet" />
+</head>
+<body>
+  <header class="bar">
+    <div class="bar-in">
+      <a class="brand" href="./">個股體檢</a>
+      <form id="q" class="q" autocomplete="off">
+        <div class="field grow">
+          <label for="sid">股票代號或名稱</label>
+          <input id="sid" name="sid" placeholder="例：2330、台積電" required />
+          <ul id="sugg" class="sugg" role="listbox" hidden></ul>
+        </div>
+        <div class="field">
+          <label for="from">營收起始月</label>
+          <input id="from" name="from" type="month" value="2015-01" min="2000-01" />
+        </div>
+        <button type="submit" id="go">查詢</button>
+      </form>
+    </div>
+  </header>
+
+  <main id="app">
+    <section id="empty" class="empty">
+      <h1>查一檔股票，看營收體質與股價位置</h1>
+      <p>輸入上市、上櫃或興櫃的股票代號，會自動抓取月營收（預設從 2015 年 1 月起，新股從最早公告的月份開始）與日成交價，算出營收趨勢、季節性、累計成長、年複合成長率，以及 Coppock、SAR、乖離率、回歸通道四個技術指標。</p>
+      <p class="try">試試：<a href="?id=2330">2330 台積電</a>、<a href="?id=2454">2454 聯發科</a>、<a href="?id=6488">6488 環球晶</a></p>
+    </section>
+    <div id="status" class="status" hidden></div>
+    <div id="result" hidden></div>
+  </main>
+
+  <footer class="foot">
+    資料來源：FinMind（台灣證交所、櫃買中心、公開資訊觀測站）。技術指標以除權息還原後股價計算。本頁內容僅供研究參考，不構成投資建議。
+  </footer>
+  <script type="module" src="/src/main.ts"></script>
+</body>
+</html>
