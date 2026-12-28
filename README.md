@@ -26,6 +26,23 @@ CROSS_DIR=<存 David API JSON 的資料夾> npm test   # 技術指標交叉比�
 - SAR 採 David 站算法（由其 API 輸出逐根反推，`test/sar.test.ts` 用 5 組 fixtures 驗證每根多空完全一致）：
   起始方向看第一根收紅/收黑；收盤穿越 SAR 超過容錯 % 才反轉且下一根生效；盤中穿越但收盤未確認→EP、AF 重置；AF 加速晚一根生效。
 
+## 選股（/screen.html）
+
+上市＋上櫃約 2,000 檔（不含興櫃）逐檔即時抓太慢（FinMind 免費版 600 次／小時、不能一次抓全市場），所以改成每晚先算好快照，篩選頁只下載快照、在瀏覽器內過濾。
+
+資料流程：
+
+1. **庫存** `store.json.gz`：日 K（2019 起）、除權息、月營收（2014 起），放在 GitHub Release `data-store`。
+2. **初次回補**（本機跑一次，可中斷續跑）：`npx tsx scripts/backfill.ts`
+   - 2019–2025 日 K 先匯入 twbreadth 的 FinMind 快取：`~/Claude/twbreadth/.venv/bin/python -I scripts/import-twbreadth.py data/twbreadth.json.gz`
+   - 之後的日 K、除權息用證交所／櫃買中心全市場端點；月營收用公開資訊觀測站彙總表；興櫃與缺漏股才用 FinMind 逐檔。
+   - 完成後上傳：`gh release create data-store data/store.json.gz data/screen.json`
+3. **每日增量**：`.github/workflows/daily.yml` 平日台灣時間 18:30 跑 `scripts/daily.ts` → `scripts/build-snapshot.ts`，上傳覆蓋 Release。可在 Actions 頁手動觸發。
+   - 漏跑的日子下次會自動補上（興櫃例外：官方只提供當日行情）。
+4. **快照** `screen.json` 由 `src/calc/screenRow.ts` 計算，與個股頁摘要用同一套函式與預設參數；`api/screen.ts` 轉送並快取 30 分鐘。
+
+需要的 GitHub secret：`FINMIND_TOKEN`（新股回補、興櫃除權息輪詢）。
+
 ## 部署
 - 線上：https://yehs-investment.vercel.app（Vercel 專案 yehs-investment，已接 GitHub）
 - **push 到 main 會自動部署 production**；Vercel 端需設 `FINMIND_TOKEN`。

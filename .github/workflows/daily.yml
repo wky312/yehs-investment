@@ -1,0 +1,36 @@
+name: 每日選股資料更新
+
+on:
+  schedule:
+    - cron: '30 10 * * 1-5' # 台灣時間平日 18:30（Actions 排程常晚 20–30 分鐘）
+  workflow_dispatch:
+
+permissions:
+  contents: write # 上傳 Release asset
+
+concurrency:
+  group: daily-data
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      GH_TOKEN: ${{ github.token }}
+      FINMIND_TOKEN: ${{ secrets.FINMIND_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: 下載庫存
+        run: gh release download data-store --pattern store.json.gz --dir data
+      - name: 增量更新
+        run: npx tsx scripts/daily.ts data/store.json.gz
+      - name: 計算選股快照
+        run: npx tsx scripts/build-snapshot.ts data/store.json.gz data/screen.json
+      - name: 上傳
+        run: gh release upload data-store data/store.json.gz data/screen.json --clobber

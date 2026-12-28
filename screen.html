@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="zh-Hant-TW">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <script>
+    // 樣式載入前先決定主題，避免閃白（預設深色，不跟隨系統）
+    (function () {
+      var t = 'light';
+      try { if (localStorage.getItem('theme') === 'dark') t = 'dark'; } catch (e) {}
+      document.documentElement.setAttribute('data-theme', t);
+    })();
+  </script>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 28 28%22%3E%3Crect width=%2228%22 height=%2228%22 rx=%226%22 fill=%22%238CA6FF%22/%3E%3Cpath d=%22M7 20V14M12 20V9M17 20v-8M22 20V6%22 stroke=%22%230C0F15%22 stroke-width=%222.4%22 stroke-linecap=%22round%22/%3E%3C/svg%3E" />
+  <title>選股｜個股體檢</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet" />
+</head>
+<body>
+  <header class="bar">
+    <div class="bar-in">
+      <a class="brand" href="/">
+        <svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true"><rect width="28" height="28" rx="6" class="logo-bg"></rect><path d="M7 20V14M12 20V9M17 20v-8M22 20V6" fill="none" stroke-width="2.4" stroke-linecap="round" class="logo-fg"></path></svg>
+        個股體檢
+      </a>
+      <nav class="nav" aria-label="頁面">
+        <a class="nav-link" href="/">個股查詢</a>
+        <a class="nav-link" href="/screen.html" aria-current="page">選股</a>
+      </nav>
+      <button type="button" id="theme" class="theme-btn" aria-label="切換亮色或深色"></button>
+    </div>
+  </header>
+
+  <main id="app" class="screen">
+    <section class="screen-head">
+      <h1>多條件選股</h1>
+      <p id="as-of" class="verdict-sub">載入中…</p>
+    </section>
+    <div id="status" class="status" hidden></div>
+    <div class="screen-grid">
+      <aside class="filters panel" aria-label="篩選條件">
+        <button type="button" id="ftoggle" class="ftoggle" aria-expanded="false" aria-controls="fwrap"></button>
+        <div id="fwrap" class="fwrap">
+        <div class="presets">
+          <label for="preset">條件組合</label>
+          <select id="preset"></select>
+          <div class="preset-save">
+            <input id="preset-name" placeholder="把目前條件存成…" aria-label="條件組合名稱" />
+            <button type="button" id="preset-add" class="btn-ghost">儲存</button>
+            <button type="button" id="preset-del" class="btn-ghost" hidden>刪除</button>
+          </div>
+        </div>
+        <div id="filters"></div>
+        <button type="button" id="reset" class="btn-ghost reset">清除所有條件</button>
+        </div>
+      </aside>
+      <section class="results panel" aria-label="篩選結果">
+        <div class="res-h">
+          <p id="count" class="res-count" aria-live="polite"></p>
+          <button type="button" id="csv" class="btn-ghost">下載 CSV</button>
+        </div>
+        <div class="tbl-wrap res-tbl"><table class="mx" id="tbl"></table></div>
+        <button type="button" id="more" class="btn-ghost more" hidden>顯示更多</button>
+      </section>
+    </div>
+  </main>
+
+  <footer class="foot">
+    範圍：上市、上櫃普通股（不含興櫃）。資料來源：證交所、櫃買中心、公開資訊觀測站、FinMind。每個交易日晚上更新一次；技術指標以除權息還原後股價計算，參數與個股頁摘要相同。本頁內容僅供研究參考，不構成投資建議。
+  </footer>
+  <script type="module" src="/src/screen.ts"></script>
+</body>
+</html>

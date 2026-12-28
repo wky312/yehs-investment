@@ -1,4 +1,5 @@
 import './style.css';
+import { initTheme } from './theme';
 import { analyzeRevenue, revenueChannel, type ChannelMode, type MonthRev, type RevenueAnalysis } from './calc/revenue';
 import { adjustBars, resample, coppock, parabolicSar, biasRegression, regressionChannel, type Bar } from './calc/technicals';
 import { revenueItems, techItems, verdict, type Item } from './calc/summary';
@@ -50,22 +51,7 @@ function setStatus(msg: string, err = false) {
 }
 
 // ---------- 主題 ----------
-const themeBtn = $<HTMLButtonElement>('#theme');
-const SUN = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"></circle><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6l1.5 1.5M16.9 16.9l1.5 1.5M5.6 18.4l1.5-1.5M16.9 7.1l1.5-1.5"></path></svg>';
-const MOON = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"></path></svg>';
-const curTheme = () => (document.documentElement.getAttribute('data-theme') === 'light' ? 'light' : 'dark');
-function paintThemeBtn() {
-  const dark = curTheme() === 'dark';
-  // 按鈕顯示「將切換到的模式」
-  themeBtn.innerHTML = dark ? `${SUN}亮色` : `${MOON}深色`;
-  themeBtn.setAttribute('aria-label', dark ? '切換到亮色模式' : '切換到深色模式');
-}
-paintThemeBtn();
-themeBtn.addEventListener('click', () => {
-  const next = curTheme() === 'dark' ? 'light' : 'dark';
-  document.documentElement.setAttribute('data-theme', next);
-  try { localStorage.setItem('theme', next); } catch { /* ignore */ }
-  paintThemeBtn();
+initTheme($<HTMLButtonElement>('#theme'), () => {
   if (!ctx) return;
   // 只重畫看得到的分頁；隱藏的那頁切過去時再畫（隱藏時量不到寬度）
   if ($('#tab-tech').hidden) { drawRev(ctx); techDrawn = false; }
@@ -180,7 +166,7 @@ async function run(st: Stock, from: string) {
 const T = {
   sarPeriod: 'D' as 'D' | 'W' | 'M', sarView: '3m' as SarView, afStart: 0.02, afMax: 0.2, tol: 1,
   biasMa: 260, biasStart: '',
-  chStart: '2022-10-03', chMode: 'diff' as 'diff' | 'log',
+  chStart: '2022-10-03', chMode: 'log' as 'diff' | 'log',
 };
 
 function computeTech(c: Ctx) {
@@ -224,13 +210,13 @@ function render(c: Ctx) {
   // 摘要固定用預設參數，避免使用者調技術圖參數時摘要跟著跳
   const d = (() => {
     const save = { ...T };
-    Object.assign(T, { sarPeriod: 'D', afStart: 0.02, afMax: 0.2, tol: 1, biasMa: 260, biasStart: '', chStart: '2022-10-03', chMode: 'diff' });
+    Object.assign(T, { sarPeriod: 'D', afStart: 0.02, afMax: 0.2, tol: 1, biasMa: 260, biasStart: '', chStart: '2022-10-03', chMode: 'log' });
     const r = computeTech(c);
     Object.assign(T, save);
     return r;
   })();
   const ri = revenueItems(a, unit, revenueChannel(a.rows, revMode));
-  const ti = techItems(d.cop, d.sar, d.bias, d.ch);
+  const ti = techItems(d.cop, d.sar, d.bias, d.ch).reverse(); // 通道 > 乖離 > SAR > Coppock
   const v = verdict(ri, ti, a, d.sar, d.ch);
   const L = a.latest!;
   const first = a.rows[0];
@@ -251,7 +237,7 @@ function render(c: Ctx) {
     </section>
     <section class="report" aria-label="指標摘要">
       <div class="grp rev"><div class="grp-h"><h2>營收狀況</h2><span>截至 ${L.ym.replace('-', '/')}</span></div><div class="tiles">${revTiles(ri)}</div></div>
-      <div class="grp tech"><div class="grp-h"><h2>技術面</h2><span>日線 SAR、年線乖離、2022/10/03 起通道</span></div>${ti.length ? `<div class="tiles">${reportRows(ti)}</div>` : '<p class="tab-note">股價資料不足，無法計算。</p>'}</div>
+      <div class="grp tech"><div class="grp-h"><h2>技術面</h2><span>2022/10/03 起等比通道、年線乖離、日線 SAR</span></div>${ti.length ? `<div class="tiles">${reportRows(ti)}</div>` : '<p class="tab-note">股價資料不足，無法計算。</p>'}</div>
     </section>
     <nav class="tabs" role="tablist">
       <button type="button" role="tab" aria-selected="true" data-tab="rev">月營收分析</button>
@@ -263,7 +249,7 @@ function render(c: Ctx) {
         <div class="panel"><h3>月營收與長期趨勢通道</h3>
           <div class="ctrls"><span class="seg" id="rev-mode"><button type="button" data-v="linear">線性回歸</button><button type="button" data-v="log">對數回歸</button></span></div>
           <p class="desc" id="trend-desc"></p><div class="chart" id="c-trend"></div><div class="stats" id="s-trend"></div></div>
-        <div class="panel"><h3>季節性：近 ${a.years.length} 年各月營收</h3><p class="desc">同一個月份跨年比較，看淡旺季與今年是否超越往年。單位：${unit}。</p><div class="chart" id="c-season"></div></div>
+        <div class="panel"><h3>季節性：近 ${Math.min(3, a.years.length)} 年各月營收</h3><p class="desc">同一個月份跨年比較，看淡旺季與今年是否超越往年。單位：${unit}。</p><div class="chart" id="c-season"></div></div>
         <div class="panel"><h3>營收同期累增：今年 vs 去年</h3><p class="desc">每個月份的「年初至今累計營收」相對前一年同期的成長率。</p><div class="chart" id="c-cum"></div></div>
       </div>
       <div class="panel stack"><h3>營收總表</h3><p class="desc">單位：${unit}。累增＝年初至該月累計營收的年增率；年成長＝全年合計相對前一年。</p>
@@ -281,8 +267,21 @@ function render(c: Ctx) {
     <section id="tab-tech" hidden>
       <p class="tab-note">股價為 FinMind 日成交資料，依除權息參考價向前還原；最新資料日 ${c.end}。</p>
       <div class="grid1">
-        <div class="panel"><h3>Coppock 估波指標（月線，近 20 年）</h3><p class="desc">WMA(10) of (ROC14 + ROC11)。由負轉正、且從低點翻揚，常被視為長線買點。</p>
-          <div class="chart tall" id="c-cop"></div><div class="stats" id="s-cop"></div></div>
+        <div class="panel"><h3>股價回歸通道</h3>
+          <div class="ctrls">
+            <span class="seg" id="ch-start"><button type="button" data-v="2020-03-02">2020/03/02</button><button type="button" data-v="2022-10-03">2022/10/03</button><button type="button" data-v="2025-04-01">2025/04/01</button></span>
+            <label>自訂起點 <input type="date" id="ch-custom"></label>
+            <span class="seg" id="ch-mode"><button type="button" data-v="diff">等差</button><button type="button" data-v="log">等比</button></span>
+          </div>
+          <p class="desc">從起點到最新一日的收盤價做線性（等差）或對數（等比）回歸，±1、±2 個標準差為通道。</p>
+          <div class="chart tall" id="c-ch"></div><div class="stats" id="s-ch"></div></div>
+        <div class="panel"><h3>乖離率線性回歸</h3>
+          <div class="ctrls">
+            <span class="seg" id="bias-ma"><button type="button" data-v="100">100 日均線</button><button type="button" data-v="260">260 日均線</button></span>
+            <label>起始日 <input type="date" id="bias-start"></label>
+          </div>
+          <p class="desc">乖離率＝收盤價相對均線的偏離 %，再對時間做回歸，看目前偏熱或偏冷。</p>
+          <div class="chart" id="c-bias"></div><div class="stats" id="s-bias"></div></div>
         <div class="panel"><h3>SAR 趨勢追蹤（K 線）</h3>
           <div class="ctrls">
             <span class="seg" id="sar-period"><button type="button" data-v="D">日線</button><button type="button" data-v="W">週線</button><button type="button" data-v="M">月線</button></span>
@@ -293,21 +292,8 @@ function render(c: Ctx) {
           </div>
           <p class="desc" id="sar-desc"></p>
           <div class="chart tall" id="c-sar"></div><div class="stats" id="s-sar"></div></div>
-        <div class="panel"><h3>乖離率線性回歸</h3>
-          <div class="ctrls">
-            <span class="seg" id="bias-ma"><button type="button" data-v="100">100 日均線</button><button type="button" data-v="260">260 日均線</button></span>
-            <label>起始日 <input type="date" id="bias-start"></label>
-          </div>
-          <p class="desc">乖離率＝收盤價相對均線的偏離 %，再對時間做回歸，看目前偏熱或偏冷。</p>
-          <div class="chart" id="c-bias"></div><div class="stats" id="s-bias"></div></div>
-        <div class="panel"><h3>股價回歸通道</h3>
-          <div class="ctrls">
-            <span class="seg" id="ch-start"><button type="button" data-v="2020-03-02">2020/03/02</button><button type="button" data-v="2022-10-03">2022/10/03</button><button type="button" data-v="2025-04-01">2025/04/01</button></span>
-            <label>自訂起點 <input type="date" id="ch-custom"></label>
-            <span class="seg" id="ch-mode"><button type="button" data-v="diff">等差</button><button type="button" data-v="log">等比</button></span>
-          </div>
-          <p class="desc">從起點到最新一日的收盤價做線性（等差）或對數（等比）回歸，±1、±2 個標準差為通道。</p>
-          <div class="chart tall" id="c-ch"></div><div class="stats" id="s-ch"></div></div>
+        <div class="panel"><h3>Coppock 估波指標（月線，近 20 年）</h3><p class="desc">WMA(10) of (ROC14 + ROC11)。由負轉正、且從低點翻揚，常被視為長線買點。</p>
+          <div class="chart tall" id="c-cop"></div><div class="stats" id="s-cop"></div></div>
       </div>
     </section>`;
   el.hidden = false;
@@ -386,7 +372,7 @@ function cagrBlock(a: RevenueAnalysis) {
 }
 
 function matrixTable(a: RevenueAnalysis) {
-  const ys = a.years;
+  const ys = a.years.slice(0, 3); // 總表只放近 3 年，表格不會太寬
   const head = `<thead><tr><th scope="col">月份</th><th scope="col">${a.curYear} 今年累增</th><th scope="col">${a.curYear - 1} 去年累增</th>${ys.map((y) => `<th scope="col">${y}</th>`).join('')}</tr></thead>`;
   const L = a.latest!;
   const body = Array.from({ length: 12 }, (_, m) => `<tr><th scope="row">${m + 1} 月</th>${pctCell(a.cumThisYear[m])}${pctCell(a.cumLastYear[m])}${ys

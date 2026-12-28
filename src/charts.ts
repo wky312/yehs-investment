@@ -78,7 +78,7 @@ export async function revCharts(a: RevenueAnalysis, unit: string, el: Record<str
 
   const months = Array.from({ length: 12 }, (_, i) => `${i + 1}月`);
   const yc = [t.accent, t.s2, t.s3, t.s4, t.s5];
-  const season = a.years.map((y, k) => ({
+  const season = a.years.slice(0, 3).map((y, k) => ({ // 只畫近 3 年，線少比較好讀
     type: 'scatter', mode: k === 0 ? 'lines+markers' : 'lines', x: months, y: a.seasonal[y], name: String(y),
     line: { color: yc[k], width: k === 0 ? 3 : 2 }, marker: { size: 8, color: yc[k], line: { color: t.surface, width: 1.5 } },
     hovertemplate: `%{y:${fmt}}`,

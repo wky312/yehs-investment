@@ -6,8 +6,8 @@
   <script>
     // 樣式載入前先決定主題，避免閃白（預設深色，不跟隨系統）
     (function () {
-      var t = 'dark';
-      try { if (localStorage.getItem('theme') === 'light') t = 'light'; } catch (e) {}
+      var t = 'light';
+      try { if (localStorage.getItem('theme') === 'dark') t = 'dark'; } catch (e) {}
       document.documentElement.setAttribute('data-theme', t);
     })();
   </script>
@@ -36,6 +36,7 @@
         </div>
         <button type="submit" id="go" class="btn-primary">查詢</button>
       </form>
+      <a class="nav-link" href="/screen.html">選股</a>
       <button type="button" id="theme" class="theme-btn" aria-label="切換亮色或深色"></button>
     </div>
   </header>
